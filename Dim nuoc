@@ -1,0 +1,330 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local visible = true
+
+local Z_CONFIG = {
+	Cooldown = 1.0,
+	Range = 60,
+	WaterY = -2.5,
+	HoldTime = 15,
+	SnapTime = 0.6,
+}
+
+local WATER = {
+	Enabled = false,
+	SurfaceY = -2.5,
+	OffsetY = 2.5,
+	BobSpeed = 2,
+	BobAmp = 0.05,
+}
+
+local zCooldown = 0
+local zEnabled = false
+local activeDrowns = {}
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "VoidGui"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(0, 40, 0, 40)
+toggleBtn.Position = UDim2.new(0, 15, 0, 20)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+toggleBtn.Text = "X"
+toggleBtn.TextColor3 = Color3.new(1, 1, 1)
+toggleBtn.TextSize = 20
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.Active = true
+toggleBtn.Draggable = true
+toggleBtn.Parent = gui
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 10)
+local btnStroke = Instance.new("UIStroke", toggleBtn)
+btnStroke.Color = Color3.fromRGB(0, 170, 255)
+btnStroke.Thickness = 1.5
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 200, 0, 220)
+frame.Position = UDim2.new(0.5, -100, 0.35, 0)
+frame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+frame.Parent = gui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 22)
+title.BackgroundTransparency = 1
+title.Text = "VOID MENU – KINGDOM OF ROSE"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.TextSize = 12
+title.Font = Enum.Font.GothamBold
+title.Parent = frame
+
+local zBtn = Instance.new("TextButton")
+zBtn.Size = UDim2.new(0.88, 0, 0, 30)
+zBtn.Position = UDim2.new(0.06, 0, 0, 30)
+zBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+zBtn.Text = "Z TRIDENT: OFF"
+zBtn.TextColor3 = Color3.fromRGB(0, 200, 255)
+zBtn.TextSize = 12
+zBtn.Font = Enum.Font.GothamBold
+zBtn.Parent = frame
+Instance.new("UICorner", zBtn).CornerRadius = UDim.new(0, 6)
+
+local zStatus = Instance.new("TextLabel")
+zStatus.Size = UDim2.new(0.88, 0, 0, 16)
+zStatus.Position = UDim2.new(0.06, 0, 0, 64)
+zStatus.BackgroundTransparency = 1
+zStatus.Text = "Ready"
+zStatus.TextColor3 = Color3.fromRGB(180, 180, 180)
+zStatus.TextSize = 11
+zStatus.Font = Enum.Font.Gotham
+zStatus.Parent = frame
+
+local testBtn = Instance.new("TextButton")
+testBtn.Size = UDim2.new(0.88, 0, 0, 30)
+testBtn.Position = UDim2.new(0.06, 0, 0, 86)
+testBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+testBtn.Text = "XUỐNG NƯỚC (Test)"
+testBtn.TextColor3 = Color3.fromRGB(255, 200, 0)
+testBtn.TextSize = 11
+testBtn.Font = Enum.Font.GothamBold
+testBtn.Parent = frame
+Instance.new("UICorner", testBtn).CornerRadius = UDim.new(0, 6)
+
+local waterBtn = Instance.new("TextButton")
+waterBtn.Size = UDim2.new(0.88, 0, 0, 30)
+waterBtn.Position = UDim2.new(0.06, 0, 0, 124)
+waterBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+waterBtn.Text = "WATER WALK: OFF"
+waterBtn.TextColor3 = Color3.fromRGB(0, 220, 200)
+waterBtn.TextSize = 12
+waterBtn.Font = Enum.Font.GothamBold
+waterBtn.Parent = frame
+Instance.new("UICorner", waterBtn).CornerRadius = UDim.new(0, 6)
+
+local waterStatus = Instance.new("TextLabel")
+waterStatus.Size = UDim2.new(0.88, 0, 0, 16)
+waterStatus.Position = UDim2.new(0.06, 0, 0, 158)
+waterStatus.BackgroundTransparency = 1
+waterStatus.Text = "Y mặt nước: " .. WATER.SurfaceY
+waterStatus.TextColor3 = Color3.fromRGB(150, 200, 220)
+waterStatus.TextSize = 11
+waterStatus.Font = Enum.Font.Gotham
+waterStatus.Parent = frame
+Instance.new("UICorner", waterStatus).CornerRadius = UDim.new(0, 4)
+
+testBtn.MouseButton1Click:Connect(function()
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if hrp then
+		hrp.CFrame = CFrame.new(hrp.Position.X, Z_CONFIG.WaterY, hrp.Position.Z)
+		zStatus.Text = "Bạn đã xuống nước (Y=" .. Z_CONFIG.WaterY .. ")"
+		zStatus.TextColor3 = Color3.fromRGB(50, 255, 50)
+	end
+end)
+
+local function getNearestOpponent()
+	local char = player.Character
+	if not char then return nil end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return nil end
+	local nearest, best = nil, math.huge
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and plr.Character then
+			local oHrp = plr.Character:FindFirstChild("HumanoidRootPart")
+			local oHum = plr.Character:FindFirstChildOfClass("Humanoid")
+			if oHrp and oHum and oHum.Health > 0 then
+				local d = (oHrp.Position - hrp.Position).Magnitude
+				if d <= Z_CONFIG.Range and d < best then
+					best = d
+					nearest = oHrp
+				end
+			end
+		end
+	end
+	return nearest
+end
+
+local function drownTarget(targetHrp)
+	if not targetHrp or not targetHrp.Parent then return end
+	local model = targetHrp.Parent
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	if activeDrowns[model] then return end
+	activeDrowns[model] = true
+
+	local char = player.Character
+	local myHrp = char and char:FindFirstChild("HumanoidRootPart")
+	local myX = myHrp and myHrp.Position.X or targetHrp.Position.X
+	local myZ = myHrp and myHrp.Position.Z or targetHrp.Position.Z
+	local waterPos = Vector3.new(myX, Z_CONFIG.WaterY, myZ)
+	local facingDown = CFrame.new(waterPos) * CFrame.Angles(math.rad(90), 0, 0)
+
+	local t0 = os.clock()
+	local heartConn
+
+	heartConn = RunService.Heartbeat:Connect(function()
+		if not model or not model.Parent or hum.Health <= 0
+			or os.clock() - t0 > Z_CONFIG.HoldTime then
+			activeDrowns[model] = nil
+			if hum and hum.Parent then hum.PlatformStand = false end
+			heartConn:Disconnect()
+			return
+		end
+
+		local elapsed = os.clock() - t0
+
+		pcall(function()
+			targetHrp.CFrame = facingDown
+			model:PivotTo(facingDown)
+		end)
+
+		if elapsed < Z_CONFIG.SnapTime then
+			hum:MoveTo(waterPos)
+			hum.PlatformStand = true
+		else
+			hum:MoveTo(waterPos)
+		end
+
+		targetHrp.AssemblyLinearVelocity = Vector3.zero
+		targetHrp.AssemblyAngularVelocity = Vector3.zero
+	end)
+end
+
+local function useZ()
+	if os.clock() < zCooldown then
+		zStatus.Text = string.format("CD: %.1fs", zCooldown - os.clock())
+		zStatus.TextColor3 = Color3.fromRGB(255, 200, 0)
+		return
+	end
+	zCooldown = os.clock() + Z_CONFIG.Cooldown
+
+	local target = getNearestOpponent()
+	if not target then
+		zStatus.Text = "Không có đối thủ trong " .. Z_CONFIG.Range .. "m!"
+		zStatus.TextColor3 = Color3.fromRGB(255, 120, 120)
+		return
+	end
+
+	zStatus.Text = "LÔI ĐỐI THỦ XUỐNG NƯỚC!"
+	zStatus.TextColor3 = Color3.fromRGB(50, 255, 50)
+	task.spawn(drownTarget, target)
+
+	task.delay(2, function()
+		zStatus.Text = "Ready"
+		zStatus.TextColor3 = Color3.fromRGB(180, 180, 180)
+	end)
+end
+
+zBtn.MouseButton1Click:Connect(function()
+	zEnabled = not zEnabled
+	zBtn.Text = zEnabled and "Z TRIDENT: ON" or "Z TRIDENT: OFF"
+	zBtn.BackgroundColor3 = zEnabled and Color3.fromRGB(50, 220, 50) or Color3.fromRGB(40, 40, 40)
+end)
+
+toggleBtn.MouseButton1Click:Connect(function()
+	visible = not visible
+	frame.Visible = visible
+	toggleBtn.Text = visible and "X" or "+"
+end)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if input.KeyCode == Enum.KeyCode.Z and zEnabled then
+		useZ()
+	end
+end)
+
+local function isInWaterPart()
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return false end
+
+	local rayParams = RaycastParams.new()
+	rayParams.FilterDescendantsInstances = {char}
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	rayParams.IgnoreWater = false
+
+	local origin = hrp.Position + Vector3.new(0, 3, 0)
+	local result = workspace:Raycast(origin, Vector3.new(0, -20, 0), rayParams)
+	if result and result.Instance then
+		local name = result.Instance.Name:lower()
+		if name:find("water") then
+			return true, result.Position
+		end
+	end
+	return false, nil
+end
+
+local waterConn
+local function startWaterWalk()
+	if waterConn then return end
+	waterConn = RunService.Heartbeat:Connect(function()
+		if not WATER.Enabled then return end
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not hrp or not hum then return end
+
+		local surfaceTarget = WATER.SurfaceY + WATER.OffsetY
+		local inWater = isInWaterPart()
+
+		if (hrp.Position.Y <= surfaceTarget + 0.5) or inWater then
+			local bob = 0
+			if WATER.BobSpeed > 0 then
+				bob = math.sin(os.clock() * WATER.BobSpeed) * WATER.BobAmp
+			end
+
+			local targetY = surfaceTarget + bob
+			local pos = hrp.Position
+			local newVel = hrp.AssemblyLinearVelocity
+
+			if pos.Y < targetY + 0.5 then
+				hrp.CFrame = CFrame.new(pos.X, targetY, pos.Z) * (hrp.CFrame - hrp.CFrame.Position)
+				hrp.AssemblyLinearVelocity = Vector3.new(newVel.X, 0, newVel.Z)
+			end
+
+			if hum:GetState() == Enum.HumanoidStateType.Swimming then
+				hum:ChangeState(Enum.HumanoidStateType.Running)
+			end
+		end
+	end)
+end
+
+local function stopWaterWalk()
+	if waterConn then
+		waterConn:Disconnect()
+		waterConn = nil
+	end
+end
+
+waterBtn.MouseButton1Click:Connect(function()
+	WATER.Enabled = not WATER.Enabled
+	waterBtn.Text = WATER.Enabled and "WATER WALK: ON" or "WATER WALK: OFF"
+	waterBtn.BackgroundColor3 = WATER.Enabled
+		and Color3.fromRGB(0, 200, 180)
+		or Color3.fromRGB(40, 40, 40)
+	waterStatus.Text = WATER.Enabled
+		and ("Đang đi trên nước (Y=" .. (WATER.SurfaceY + WATER.OffsetY) .. ")")
+		or ("Y mặt nước: " .. WATER.SurfaceY)
+
+	if WATER.Enabled then
+		startWaterWalk()
+	else
+		stopWaterWalk()
+	end
+end)
+
+player.CharacterAdded:Connect(function()
+	if WATER.Enabled then
+		stopWaterWalk()
+		task.wait(0.5)
+		startWaterWalk()
+	end
+end)
